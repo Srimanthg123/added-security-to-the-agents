@@ -1,86 +1,71 @@
-// src/components/ChatComponent.tsx
-import React, { useState, useEffect, useRef } from "react";
-import { v4 as uuidv4 } from "uuid";
-import ReactMarkdown from "react-markdown";
+import { useEffect, useState } from "react";
 import { streamChatMessage } from "./apiService";
-import "./styles.css";
 
 interface Message {
   role: "user" | "assistant";
   content: string;
 }
 
-
-const LoadingIndicator = () => (
-  <div className="loading-indicator">
-    <span>AI is processing</span>
-    <div className="loading-dots">
-      <div className="loading-dot"></div>
-      <div className="loading-dot"></div>
-      <div className="loading-dot"></div>
-    </div>
-  </div>
-);
-
-interface ChatComponentProps {
+interface Props {
   getAccessTokenSilently: () => Promise<string>;
 }
 
-const ChatComponent: React.FC<ChatComponentProps> = ({ getAccessTokenSilently }) => {
+export default function ChatComponent({ getAccessTokenSilently }: Props) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
-  const [sessionId, setSessionId] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(false);
-  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const [sessionId, setSessionId] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
 
-  
+  // Create new session on load
   useEffect(() => {
-    setSessionId(uuidv4());
+    fetch("http://localhost:8000/new-session")
+      .then((res) => res.json())
+      .then((data) => {
+        setSessionId(data.session_id);
+        setMessages([
+          {
+            role: "assistant",
+            content: "Hello! How can I help you plan your trip?",
+          },
+        ]);
+      });
   }, []);
 
-  
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, isLoading]);
-
   const sendMessage = async () => {
-    if (!input.trim() || !sessionId || isLoading) return;
+    if (!input.trim()) return;
 
-    const userMessage: Message = { role: "user", content: input };
-    setMessages((prev) => [...prev, userMessage]);
+    const userMessage = input;
     setInput("");
     setIsLoading(true);
 
-    
-    const assistantIndex = messages.length + 1;
-    setMessages((prev) => [...prev, { role: "assistant", content: "" }]);
+    setMessages((prev) => [...prev, { role: "user", content: userMessage }]);
+
+    const token = await getAccessTokenSilently();
 
     try {
-      
-      // Task 3 - Get access token silently
+      await streamChatMessage(
+        userMessage,
+        sessionId,
+        token,
+        (chunk) => {
+          setMessages((prev) => {
+            const updated = [...prev];
+            const last = updated[updated.length - 1];
 
+            if (last?.role === "assistant") {
+              last.content += chunk;
+            } else {
+              updated.push({ role: "assistant", content: chunk });
+            }
 
-      
-      await streamChatMessage(input, sessionId, token, (chunk) => {
-        
-        const normalizedChunk = chunk.toLowerCase().replace(/[\[\]]/g, '');
-        if (normalizedChunk === 'done') return;
-        
-        setMessages((prev) => {
-          const updated = [...prev];
-          const assistantMsg = updated[assistantIndex] || { role: "assistant", content: "" };
-          assistantMsg.content += chunk;
-          updated[assistantIndex] = assistantMsg;
-          return updated;
-        });
-      });
-    } catch (error) {
+            return updated;
+          });
+        }
+      );
+    } catch {
       setMessages((prev) => [
         ...prev,
-        {
-          role: "assistant",
-          content: "⚠️ Something went wrong while streaming the response.",
-        },
+        { role: "assistant", content: "❌ Error receiving response." },
       ]);
     } finally {
       setIsLoading(false);
@@ -88,52 +73,25 @@ const ChatComponent: React.FC<ChatComponentProps> = ({ getAccessTokenSilently })
   };
 
   return (
-    <div className="chat-container">
-      <h2 className="title">Trip & Travel Planner Chat</h2>
-
-      <div className="chat-box">
-        {messages.map((msg, idx) => (
-          <div key={idx} className={`message ${msg.role}`}>
-            <strong>{msg.role === "user" ? "You: " : "Agent: "}</strong>
-            {msg.role === "assistant" ? (
-              <ReactMarkdown
-                components={{
-                  
-                  a: ({ node, ...props }: any) => (
-                    <a target="_blank" rel="noopener noreferrer" {...props} />
-                  ),
-                }}
-              >
-                {msg.content}
-              </ReactMarkdown>
-            ) : (
-              msg.content
-            )}
-          </div>
+    <div style={{ maxWidth: 700, margin: "0 auto" }}>
+      <div style={{ minHeight: 300 }}>
+        {messages.map((m, i) => (
+          <p key={i}>
+            <strong>{m.role === "user" ? "You" : "Agent"}:</strong>{" "}
+            {m.content}
+          </p>
         ))}
-        {isLoading && (
-          <div className="message assistant">
-            <LoadingIndicator />
-          </div>
-        )}
-        <div ref={messagesEndRef} />
       </div>
 
-      <div className="input-area">
-        <input
-          type="text"
-          value={input}
-          placeholder="Where would you like to go?"
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && sendMessage()}
-          disabled={isLoading}
-        />
-        <button onClick={sendMessage} disabled={isLoading || !input.trim()}>
-          {isLoading ? "Sending..." : "Send"}
-        </button>
-      </div>
+      <input
+        value={input}
+        onChange={(e) => setInput(e.target.value)}
+        placeholder="Ask about your trip..."
+        style={{ width: "80%" }}
+      />
+      <button onClick={sendMessage} disabled={isLoading}>
+        Send
+      </button>
     </div>
   );
-};
-
-export default ChatComponent;
+}

@@ -1,14 +1,3 @@
-## Project Context
-
-In earlier practice, you made your Trip & Travel Planner Agent interactive using **React**.  
-However, it was still open to everyone — anyone with the URL could use it.  
-
-In this practice, you will secure your agent using **Auth0**.  
-You’ll configure user roles (admin), enable social logins (like Google), and protect your **FastAPI** backend so only authenticated and authorized users can access it.  
- 
-
----
-
 ## Problem Statement
 
 Implement secure authentication and authorization for your Travel Agent using **Auth0**, **React**, and **FastAPI**.  
@@ -81,11 +70,3 @@ Add a security middleware that validates Auth0 JWT tokens and permits only autho
 - Admin → Welcome message
 - Unauthorized user →  403 / 401 error.  
 
-## Evaluation Criteria
-
-Ensure you evaluate your solution against the bellow criteria:
-
-1. **Auth Protection**: Ensure the frontend is wrapped with `<Auth0Provider>` from `@auth0/auth0-react` library properly so that only authenticated users can access protected areas.
-2. **Role Display**: Make sure the frontend correctly shows the chat component or the admin welcome message based on the user’s assigned roles.
-3. **Token Forwarding**: Ensure the frontend includes the JWT token in every backend request for secure authentication by getting access token.
-4. **Token Validation**: Complete the security.py file to handle JWT authentication and authorization.
